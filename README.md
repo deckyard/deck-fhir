@@ -13,6 +13,8 @@ backend services. Every request has a deadline and a response cap, plain
 http is refused except to this machine, and the token never follows a link
 off the server.
 
+This deck is part of [Deckyard](https://github.com/deckyard), community decks for [Jennifer](https://jennifer-lang.dev/).
+
 **[Documentation](https://deckyard.github.io/deck-fhir/)**
 
 ## Install
@@ -39,7 +41,7 @@ for (def p in fhir.search($c, "Patient", ["family=Doe"])) {
 
 ## Requirements
 
-Jennifer 0.27.0 or newer and the default `jennifer` binary: the deck needs
+Jennifer 0.28.0 or newer and the default `jennifer` binary: the deck needs
 `net`, which the stock `jennifer-tiny` lacks.
 
 ## Development
