@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.28.0
 
 # fhir - white-box tests for the core topic, and the fake server the other
 # overlays use. Spliced into fhir_test.j via include.
@@ -160,7 +160,7 @@ func testWithFunctionsCheckTheirValues() {
     testing.assertEqual(withTimeout($c, 5000).timeoutMs, 5000);
     testing.assertEqual(withMaxBytes($c, 65536).maxBytes, 65536);
     testing.assertEqual(withMaxPages($c, 3).maxPages, 3);
-    testing.assertTrue(withTls($c, http.TlsOptions{skipVerify: true}).tls.skipVerify);
+    testing.assertTrue(withTls($c, net.TLSOptions{skipVerify: true}).tls.skipVerify);
     for (def bad in ["", "a b", "a\nb"]) {
         try {
             withToken($c, $bad);

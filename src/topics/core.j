@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.28.0
 
 # fhir - core: the client and its settings, URLs, the HTTP exchange with its
 # deadline, and errors carrying the server's OperationOutcome. Spliced into
@@ -39,7 +39,7 @@ def const FHIR_JSON as string init "application/fhir+json";
  *
  * @field baseUrl {string} the server's base URL, without a trailing slash, such as `https://fhir.example.org/r4`
  * @field headers {map of string to string} headers sent with every request, such as `Authorization`
- * @field tls {http.TlsOptions} certificate checks for an `https` URL
+ * @field tls {net.TLSOptions} certificate checks for an `https` URL
  * @field allowPlainHttp {bool} whether a plain `http` URL to another machine is allowed (health data and the token then cross the network in clear)
  * @field timeoutMs {int} how long one request may take
  * @field maxBytes {int} the largest response read
@@ -48,7 +48,7 @@ def const FHIR_JSON as string init "application/fhir+json";
 export def struct Client {
     baseUrl as string,
     headers as map of string to string,
-    tls as http.TlsOptions,
+    tls as net.TLSOptions,
     allowPlainHttp as bool,
     timeoutMs as int,
     maxBytes as int,
@@ -204,7 +204,7 @@ export func client(baseUrl as string) {
     def c as Client init Client{
         baseUrl: $base,
         headers: {},
-        tls: http.TlsOptions{},
+        tls: net.TLSOptions{},
         allowPlainHttp: false,
         timeoutMs: DEFAULT_TIMEOUT_MS,
         maxBytes: DEFAULT_MAX_BYTES,
@@ -278,10 +278,10 @@ export func withHeader(c as Client, name as string, value as string) {
  * The client with certificate options for `https`.
  *
  * @param c {Client} the client
- * @param tls {http.TlsOptions} the options (`caCert`, `skipVerify`)
+ * @param tls {net.TLSOptions} the options (`caCert`, `skipVerify`)
  * @return {Client} the client
  */
-export func withTls(c as Client, tls as http.TlsOptions) {
+export func withTls(c as Client, tls as net.TLSOptions) {
     $c.tls = $tls;
     return $c;
 }
@@ -423,7 +423,7 @@ func exchange(
     def o as http.Options init http.defaultOptions();
     $o.timeoutMs = $c.timeoutMs;
     $o.maxBytes = $c.maxBytes;
-    $o.tls = $c.tls;
+    $o.tlsOptions = $c.tls;
     def t as task of http.Response init spawn {
         return http.send($method, $url, $headers, $body, $o);
     };

@@ -91,7 +91,7 @@ kind `"net"`, the `net.NetError` that `http` threw; every other failure is
 |---|---|
 | `baseUrl as string` | the server's base URL, without a trailing slash |
 | `headers as map of string to string` | headers sent with every request |
-| `tls as http.TlsOptions` | certificate checks for https |
+| `tls as net.TLSOptions` | certificate checks for https |
 | `allowPlainHttp as bool` | plain http to another machine allowed |
 | `timeoutMs as int` | the deadline of one request |
 | `maxBytes as int` | the largest response |
