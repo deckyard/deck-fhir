@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # fhir - white-box tests for the core topic, and the fake server the other
 # overlays use. Spliced into fhir_test.j via include.
@@ -78,7 +78,8 @@ func serveFake(srv as httpd.Server, answers as map of string to string, base as 
         $line[] = encoding.decode("utf-8", httpd.body($req));
         $seen[] = strings.join($line, "|");
         def spec as string init "404\n\n" +
-            '{"resourceType":"OperationOutcome","issue":[{"severity":"error","code":"not-found","diagnostics":"no answer for ' +
+            '{"resourceType":"OperationOutcome","issue":[{"severity":"error","code":"not-found",' +
+            '"diagnostics":"no answer for ' +
             $key + '"}]}';
         if (maps.has($answers, $key)) {
             $spec = $answers[$key];
@@ -142,15 +143,63 @@ func testClientUrlsAreChecked() {
         }
     }
     try {
-        client("http://fhir.example.org/r4");
+        client("https://user:s3cret@fhir.example.org/r4");
+        missed("credentials");
+    } catch (e) {
+        testing.assertContains($e.message, "without credentials");
+        testing.assertFalse(strings.contains($e.message, "s3cret"));
+    }
+}
+
+func testPlainHttpToAnotherMachineIsAnOptIn() {
+    def c as Client init client("http://fhir.example.org/r4");
+    try {
+        capabilities($c);
         missed("plain http");
     } catch (e) {
+        testing.assertEqual($e.kind, "fhir");
         testing.assertContains($e.message, "would send health data in clear");
     }
-    def c as Client init client("https://fhir.example.org/r4");
-    $c.baseUrl = "http://fhir.example.org/r4";
-    $c = withPlainHttp($c);
-    checkUrl($c);
+    checkPlain(withPlainHttp($c));
+}
+
+func testHeadersInOtherCaseAreReplaced() {
+    def f as Fake init startFake({
+        "GET /fhir/metadata": "200\n\n" + '{"resourceType":"CapabilityStatement"}'
+    });
+    def c as Client init withHeader(fakeClient($f), "authorization", "Basic x");
+    $c = withToken(withHeader($c, "accept", "text/plain"), "tok");
+    capabilities($c);
+    testing.assertEqual(
+        stopFake($f),
+        ["GET /fhir/metadata|Accept=application/fhir+json|Authorization=Bearer tok|"]);
+}
+
+func testARefusalThatIsNotUtf8KeepsItsStatus() {
+    def srv as httpd.Server init httpd.listen("127.0.0.1:0");
+    def t as task of null init spawn {
+        for (def status in [502, 200]) {
+            def req as httpd.Request init httpd.accept($srv);
+            httpd.respond($req, $status, encoding.encode("iso-8859-1", "gestört"));
+        }
+        return null;
+    };
+    def c as Client init client("http://" + httpd.address($srv) + "/fhir");
+    try {
+        read($c, "Patient", "1");
+        missed("502");
+    } catch (e) {
+        testing.assertEqual($e.kind, "fhir.http");
+        testing.assertEqual($e.status, 502);
+    }
+    try {
+        read($c, "Patient", "1");
+        missed("200 in Latin-1");
+    } catch (e) {
+        testing.assertEqual($e.message, "fhir: read Patient/1: the response is not UTF-8");
+    }
+    task.wait($t);
+    httpd.shutdown($srv);
 }
 
 func testWithFunctionsCheckTheirValues() {
@@ -198,6 +247,37 @@ func testQueriesAreEncoded() {
             testing.assertContains($e.message, "a search parameter is name=value");
         }
     }
+}
+
+/**
+ * Answer one connection with something that is not HTTP.
+ *
+ * @param server {net.Listener} the listener
+ */
+func serveJunk(server as net.Listener) {
+    def conn as net.Conn init net.accept($server);
+    net.readBytes($conn, 4096);
+    net.writeBytes($conn, encoding.encode("utf-8", "junk\r\n\r\n"));
+    net.close($conn);
+}
+
+# Search parameters can hold patient data, so no error quotes them.
+func testAnErrorDoesNotQuoteTheSearchParameters() {
+    def server as net.Listener init net.listen("127.0.0.1:0");
+    def t as task of null init spawn {
+        serveJunk($server);
+    };
+    def base as string init "http://" + net.address($server) + "/fhir";
+    try {
+        exchange(client($base), "GET", $base + "/Patient?family=Mustermann", {}, "", "search");
+        missed("a reply that is not HTTP");
+    } catch (e) {
+        testing.assertEqual($e.kind, "fhir");
+        testing.assertContains($e.message, "/fhir/Patient");
+        testing.assertFalse(strings.contains($e.message, "Mustermann"));
+    }
+    task.wait($t);
+    net.close($server);
 }
 
 func testOtherErrorsKeepTheFhirKind() {

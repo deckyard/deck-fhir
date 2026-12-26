@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # fhir - white-box tests for the auth topic. Spliced into fhir_test.j via
 # include.
@@ -10,7 +10,8 @@ func testSmartBackendServices() {
         "GET /fhir/.well-known/smart-configuration": "200\n\n" +
             '{"token_endpoint":"BASE/token","grant_types_supported":["client_credentials"]}',
         "POST /fhir/token": "200\nContent-Type: application/json\n\n" +
-            '{"access_token":"tok-1","token_type":"bearer","expires_in":300,"scope":"system/Patient.rs"}',
+            '{"access_token":"tok-1","token_type":"bearer","expires_in":300,' +
+            '"scope":"system/Patient.rs"}',
         "GET /fhir/Patient/p1": "200\n\n" + PATIENT
     });
     def key as crypto.Keypair init crypto.keypair("p384");

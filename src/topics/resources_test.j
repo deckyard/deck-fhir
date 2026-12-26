@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # fhir - white-box tests for the resources topic. Spliced into fhir_test.j
 # via include.
 
 # a patient with two identifiers and a version
-def const PATIENT as string init '{"resourceType":"Patient","id":"p1","meta":{"versionId":"3"},"identifier":[{"system":"urn:mrn","value":"M-1"},{"system":"urn:ssn","value":"S-9"}],"name":[{"family":"Doe","given":["Jane"]}]}';
+def const PATIENT as string init '{"resourceType":"Patient","id":"p1","meta":{"versionId":"3"},' +
+    '"identifier":[{"system":"urn:mrn","value":"M-1"},{"system":"urn:ssn","value":"S-9"}],' +
+    '"name":[{"family":"Doe","given":["Jane"]}]}';
 
 func testResourceBasics() {
     def p as json.Value init json.decode(PATIENT);
@@ -71,7 +73,11 @@ func testBundles() {
     $b = entry($b, "DELETE", "Patient/9", json.decode("null"), "");
     testing.assertEqual(
         json.encode($b),
-        '{"resourceType":"Bundle","type":"transaction","entry":[{"fullUrl":"urn:uuid:9b1f0a54-62c7-4e7c-9d41-6cf0d4f0a001","resource":{"resourceType":"Patient"},"request":{"method":"POST","url":"Patient"}},{"request":{"method":"DELETE","url":"Patient/9"}}]}');
+        '{"resourceType":"Bundle","type":"transaction",' +
+            '"entry":[{"fullUrl":"urn:uuid:9b1f0a54-62c7-4e7c-9d41-6cf0d4f0a001",' +
+            '"resource":{"resourceType":"Patient"},' +
+            '"request":{"method":"POST","url":"Patient"}},{"request":{"method":"DELETE",' +
+            '"url":"Patient/9"}}]}');
     testing.assertEqual(len(resourcesOf($b)), 1);
     for (def bad in [
         ["PUSH", "Patient"],
@@ -101,7 +107,10 @@ func testBundles() {
 }
 
 func testIssues() {
-    def o as json.Value init json.decode('{"resourceType":"OperationOutcome","issue":[{"severity":"error","code":"invalid","diagnostics":"bad date","expression":["Patient.birthDate"]},{"severity":"warning","code":"informational","details":{"text":"note"}}]}');
+    def o as json.Value init json.decode('{"resourceType":"OperationOutcome",' +
+        '"issue":[{"severity":"error","code":"invalid","diagnostics":"bad date",' +
+        '"expression":["Patient.birthDate"]},{"severity":"warning","code":"informational",' +
+        '"details":{"text":"note"}}]}');
     def found as list of Issue init issues($o);
     testing.assertEqual(len($found), 2);
     testing.assertEqual($found[0].diagnostics, "bad date");
@@ -167,7 +176,8 @@ func testEntriesAreChecked() {
 }
 
 func testIssuesAreStrict() {
-    def old as json.Value init json.decode('{"resourceType":"OperationOutcome","issue":[{"severity":"error","code":"invalid","location":["/f:Patient/f:birthDate"]}]}');
+    def old as json.Value init json.decode('{"resourceType":"OperationOutcome",' +
+        '"issue":[{"severity":"error","code":"invalid","location":["/f:Patient/f:birthDate"]}]}');
     testing.assertEqual(issues($old)[0].expression, ["/f:Patient/f:birthDate"]);
     for (def bad in [
         '{"resourceType":"OperationOutcome","issue":["boom"]}',

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # fhir - resources: helpers for resources as `json.Value` - their type, id
 # and version, references, identifiers, codings, bundles and the issues of an
@@ -25,7 +25,8 @@ def const ENTRY_METHODS as list of string init ["GET", "HEAD", "POST", "PUT", "P
  * @field code {string} the issue type, such as `not-found`, `invalid`, `conflict`
  * @field diagnostics {string} the server's diagnostic text, `""` when absent
  * @field text {string} `details.text`, `""` when absent
- * @field expression {list of string} where in the resource the issue is, as FHIRPath expressions (from the deprecated `location` when a server sends only that)
+ * @field expression {list of string} where in the resource the issue is, as FHIRPath expressions
+ *   (from the deprecated `location` when a server sends only that)
  */
 export def struct Issue {
     severity as string,
@@ -61,7 +62,7 @@ func text(v as json.Value, ptr as string) {
  * @return {string} its `resourceType`, such as `Patient`
  * @throws {Error} kind "fhir" when it has none
  */
-export func resourceType(r as json.Value) {
+export func resourceType(r as json.Value) as string {
     if (json.typeOf($r) != "map" or json.typeOf($r, "/resourceType") != "string") {
         fail("not a resource: it has no resourceType");
     }
@@ -76,7 +77,7 @@ export func resourceType(r as json.Value) {
  * @param r {json.Value} the resource
  * @return {string} its `id`, `""` when it has none
  */
-export func idOf(r as json.Value) {
+export func idOf(r as json.Value) as string {
     return text($r, "/id");
 }
 
@@ -86,7 +87,7 @@ export func idOf(r as json.Value) {
  * @param r {json.Value} the resource
  * @return {string} the version, `""` when it has none
  */
-export func versionOf(r as json.Value) {
+export func versionOf(r as json.Value) as string {
     return text($r, "/meta/versionId");
 }
 
@@ -99,7 +100,7 @@ export func versionOf(r as json.Value) {
  * @example
  *   $obs = json.set($obs, "/subject", json.map({"reference": fhir.reference("Patient", "123")}));
  */
-export func reference(type as string, id as string) {
+export func reference(type as string, id as string) as string {
     checkType($type);
     checkId($id, "an id");
     return $type + "/" + $id;
@@ -112,7 +113,7 @@ export func reference(type as string, id as string) {
  * @return {string} `type/id`
  * @throws {Error} kind "fhir" when it has no type or id
  */
-export func referenceOf(r as json.Value) {
+export func referenceOf(r as json.Value) as string {
     return reference(resourceType($r), idOf($r));
 }
 
@@ -124,7 +125,7 @@ export func referenceOf(r as json.Value) {
  * @return {json.Value} `{"system": ..., "value": ...}`
  * @throws {Error} kind "fhir" when the system or value is empty (FHIR has no empty strings)
  */
-export func identifier(system as string, value as string) {
+export func identifier(system as string, value as string) as json.Value {
     if ($system == "" or $value == "") {
         fail("an identifier needs a system and a value");
     }
@@ -138,7 +139,7 @@ export func identifier(system as string, value as string) {
  * @param system {string} the system
  * @return {string} the first matching identifier's value, `""` when none
  */
-export func identifierValue(r as json.Value, system as string) {
+export func identifierValue(r as json.Value, system as string) as string {
     if (json.typeOf($r, "/identifier") != "list") {
         return "";
     }
@@ -159,7 +160,7 @@ export func identifierValue(r as json.Value, system as string) {
  * @param display {string} its display text, `""` to leave it out
  * @return {json.Value} the coding
  */
-export func coding(system as string, code as string, display as string) {
+export func coding(system as string, code as string, display as string) as json.Value {
     if ($system == "" or $code == "") {
         fail("a coding needs a system and a code");
     }
@@ -180,7 +181,7 @@ export func coding(system as string, code as string, display as string) {
  * @example
  *   $obs = json.set($obs, "/code", fhir.concept("http://loinc.org", "2345-7", "Glucose"));
  */
-export func concept(system as string, code as string, display as string) {
+export func concept(system as string, code as string, display as string) as json.Value {
     return json.set(json.map(), "/coding", json.list([coding($system, $code, $display)]));
 }
 
@@ -192,7 +193,7 @@ export func concept(system as string, code as string, display as string) {
  * @param code {string} the code
  * @return {bool} true when one of its codings has that system and code
  */
-export func hasCoding(c as json.Value, system as string, code as string) {
+export func hasCoding(c as json.Value, system as string, code as string) as bool {
     if (json.typeOf($c, "/coding") != "list") {
         return false;
     }
@@ -214,9 +215,10 @@ export func hasCoding(c as json.Value, system as string, code as string) {
  * @example
  *   def b as json.Value init fhir.bundle("transaction");
  */
-export func bundle(type as string) {
+export func bundle(type as string) as json.Value {
     if (not lists.contains(BUNDLE_TYPES, $type)) {
-        fail("a bundle type is one of " + strings.join(BUNDLE_TYPES, ", ") + ", got " + shown($type));
+        fail("a bundle type is one of " + strings.join(BUNDLE_TYPES, ", ") + ", got " +
+            shown($type));
     }
     return json.map({"resourceType": "Bundle", "type": $type});
 }
@@ -227,10 +229,13 @@ export func bundle(type as string) {
  * @param b {json.Value} the bundle
  * @param method {string} `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE`
  * @param url {string} the request URL relative to the base, such as `Patient` or `Patient/123`
- * @param resource {json.Value} the resource for POST, PUT and PATCH (a PUT to `Type/id` must carry that type and id); JSON `null` for GET, HEAD and DELETE
- * @param fullUrl {string} the entry's fullUrl: `urn:uuid:<uuid>` for a resource others in the bundle refer to, `urn:oid:...` or an absolute URL; `""` for none
+ * @param resource {json.Value} the resource for POST, PUT and PATCH (a PUT to `Type/id` must carry
+ *   that type and id); JSON `null` for GET, HEAD and DELETE
+ * @param fullUrl {string} the entry's fullUrl: `urn:uuid:<uuid>` for a resource others in the
+ *   bundle refer to, `urn:oid:...` or an absolute URL; `""` for none
  * @return {json.Value} the bundle
- * @throws {Error} kind "fhir" when the bundle is not a transaction or batch, or the method, URL, resource or fullUrl does not fit
+ * @throws {Error} kind "fhir" when the bundle is not a transaction or batch, or the method, URL,
+ *   resource or fullUrl does not fit
  * @example
  *   $b = fhir.entry($b, "POST", "Patient", $patient, "urn:uuid:" + uuid.v4());
  */
@@ -239,7 +244,7 @@ export func entry(
     method as string,
     url as string,
     resource as json.Value,
-    fullUrl as string) {
+    fullUrl as string) as json.Value {
     if (resourceType($b) != "Bundle" or
         (text($b, "/type") != "transaction" and text($b, "/type") != "batch")) {
         fail("entries with requests go into a transaction or batch bundle");
@@ -262,7 +267,8 @@ export func entry(
     }
     if ($fullUrl != "" and
         not regex.matches(
-        '^(urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|urn:oid:[0-2](\.[0-9]+)+|https?://[^\s]+)$',
+        '^(urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|' +
+            'urn:oid:[0-2](\.[0-9]+)+|https?://[^\s]+)$',
         $fullUrl)) {
         fail("a fullUrl is urn:uuid:<uuid>, urn:oid:<oid> or an absolute URL, got " +
             shown($fullUrl));
@@ -295,7 +301,7 @@ export func entry(
  * @return {list of json.Value} the resources
  * @throws {Error} kind "fhir" when it is not a Bundle
  */
-export func resourcesOf(b as json.Value) {
+export func resourcesOf(b as json.Value) as list of json.Value {
     if (resourceType($b) != "Bundle") {
         fail("not a Bundle: " + resourceType($b));
     }
@@ -323,7 +329,7 @@ export func resourcesOf(b as json.Value) {
  *       io.printf("%s %s: %s\n", $i.severity, $i.code, $i.diagnostics);
  *   }
  */
-export func issues(outcome as json.Value) {
+export func issues(outcome as json.Value) as list of Issue {
     if (resourceType($outcome) != "OperationOutcome") {
         fail("not an OperationOutcome: " + resourceType($outcome));
     }

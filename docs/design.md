@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Design
 
 ## Scope
@@ -62,8 +59,6 @@ Out of scope:
   issues}` with kind `"fhir.http"`, which no other error of the deck uses, so
   `status` and `issues` are safe to read once the kind matches. The message
   is the request, the `OperationOutcome`'s diagnostics and `(HTTP nnn)`.
-  The status used to be parsed back out of the message; the field replaced
-  that.
 - A response over `maxBytes`, one nested past the JSON decoder's caps, and
   paging past `maxPages` or `maxBytes` are kind `"limit"`. A request with no
   answer within the timeout is `"timeout"`, a connection closed mid-answer
@@ -73,7 +68,7 @@ Out of scope:
   that `http` threw, passed on with its `op`, `reason`, `sent` and
   `replied`. The deck does not retry it.
 - Every other failure is `Error{kind: "fhir"}`: local validation and a
-  response that is not FHIR JSON. The SMART token request passes the shared
+  2xx response that is not FHIR JSON in UTF-8. The SMART token request passes the shared
   kinds of `oauth` on as well.
 - A cancelled task passes on as `"cancelled"`.
 
@@ -83,7 +78,8 @@ Out of scope:
   are followed only when they start with the base URL followed by `/` or `?`,
   or are relative `Type/id[/_history/v]`. The SMART token endpoint passes the
   same URL checks.
-- **Plain http only to loopback** unless `withPlainHttp`.
+- **Plain http only to loopback** unless `withPlainHttp`, checked before every
+  request. A base URL with credentials is refused, without quoting it.
 - **Everything placed in a URL is checked first**: resource types, ids,
   version ids, parameter names and paths. Ids made only of dots are refused,
   since `..` would form a dot-segment path.
@@ -105,18 +101,21 @@ Out of scope:
 
 ## Known limitations and open questions
 
-- The SMART token request does not take the client's TLS options, so a
-  private CA works for the FHIR server but not yet for its token endpoint.
-- The cancel and limit checks keep a message match as a fallback for
-  interpreters older than those kinds; it goes at the next floor raise.
+- On Jennifer before 0.31.0 a decimal read and written back loses trailing zeros
+  (`5.40` becomes `5.4`) and digits past 17, though FHIR counts them as
+  precision: `json.Value` holds it as a float only. From 0.31.0 on it keeps the
+  digits.
+- The SMART token request does not pass the client's TLS options, so a
+  private CA works for the FHIR server but not for its token endpoint;
+  `oauth.Config.tlsOptions` (M28.47) would carry them.
 
 ## Dependencies on the interpreter
 
-Floor `>=0.28.0`, capability `net`, for `net.TLSOptions` in
-`http.Options.tlsOptions`, the UTF-8 codec of `encoding.decode` and
-`strings.replicate`. It needs `oauth.clientAssertion` and
+Floor `>=0.29.0`, capability `net`: declared return types need 0.29.0;
+`net.TLSOptions` in `http.Options.tlsOptions`, the UTF-8 codec of
+`encoding.decode` and `strings.replicate` need 0.28.0. It needs `oauth.clientAssertion` and
 `clientCredentialsJwt` from the bundled `oauth` module. From `jennifer`'s
 milestones: M28.50 (lint accepts error-shaped structs, found by this deck's
-message parsing), M28.47 (TLS options for `oauth`, not yet used here),
+message parsing), M28.47 (TLS options for `oauth`, not used here),
 M28.57 (the error conventions) and M28.65 (transport failures as
 `net.NetError`, passed on).

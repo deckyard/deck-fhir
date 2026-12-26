@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # fhir - core: the client and its settings, URLs, the HTTP exchange with its
 # deadline, and errors carrying the server's OperationOutcome. Spliced into
@@ -17,7 +17,8 @@ export def const DEFAULT_MAX_PAGES as int init 100;
 
 # what an error message never shows: control characters and the bidi controls
 # that reorder a terminal line
-def const UNSHOWN as string init '[\x00-\x1f\x7f-\x9f\x{200e}\x{200f}\x{202a}-\x{202e}\x{2066}-\x{2069}]';
+def const UNSHOWN as string init '[\x00-\x1f\x7f-\x9f\x{200e}\x{200f}' +
+    '\x{202a}-\x{202e}\x{2066}-\x{2069}]';
 
 # a resource type, an id, a version id, a search parameter name
 def const TYPE as string init '^[A-Z][A-Za-z]{1,63}$';
@@ -37,10 +38,12 @@ def const FHIR_JSON as string init "application/fhir+json";
  * How to reach a FHIR server. Build it with `client` and change it with the
  * `with*` functions.
  *
- * @field baseUrl {string} the server's base URL, without a trailing slash, such as `https://fhir.example.org/r4`
+ * @field baseUrl {string} the server's base URL, without a trailing slash, such as
+ *   `https://fhir.example.org/r4`
  * @field headers {map of string to string} headers sent with every request, such as `Authorization`
  * @field tls {net.TLSOptions} certificate checks for an `https` URL
- * @field allowPlainHttp {bool} whether a plain `http` URL to another machine is allowed (health data and the token then cross the network in clear)
+ * @field allowPlainHttp {bool} whether a plain `http` URL to another machine is allowed (health
+ *   data and the token then cross the network in clear)
  * @field timeoutMs {int} how long one request may take
  * @field maxBytes {int} the largest response read
  * @field maxPages {int} the most pages `search` and `history` follow
@@ -106,7 +109,8 @@ func generic(kind as string) {
  * @field kind {string} `fhir.http`
  * @field message {string} the request, the server's diagnostics and `(HTTP nnn)`
  * @field status {int} the HTTP status, such as 404, 409 or 412
- * @field issues {list of Issue} the issues of the OperationOutcome the server sent, empty when it sent none or a malformed one
+ * @field issues {list of Issue} the issues of the OperationOutcome the server sent, empty when it
+ *   sent none or a malformed one
  * @example
  *   try {
  *       fhir.read($c, "Patient", "123");
@@ -187,16 +191,17 @@ func checkRange(value as int, low as int, high as int, what as string) {
 
 /**
  * A client for a FHIR server: no authentication, the default deadline,
- * response cap and page cap. Plain `http` is refused except to this machine:
- * add `withPlainHttp` to allow it.
+ * response cap and page cap. A request over plain `http` to another machine
+ * is refused unless `withPlainHttp` allows it.
  *
  * @param baseUrl {string} the server's base URL, such as `https://fhir.example.org/r4`
  * @return {Client} the client
- * @throws {Error} kind "fhir" when the URL is not an absolute http(s) URL without query or fragment, or plain http to another machine
+ * @throws {Error} kind "fhir" when the URL is not an absolute http(s) URL without credentials,
+ *   query or fragment
  * @example
  *   def c as fhir.Client init fhir.client("https://fhir.example.org/r4");
  */
-export func client(baseUrl as string) {
+export func client(baseUrl as string) as Client {
     def base as string init $baseUrl;
     while (strings.endsWith($base, "/")) {
         $base = $base[..len($base) - 1];
@@ -215,19 +220,34 @@ export func client(baseUrl as string) {
 }
 
 /**
- * Refuse a base URL that is not absolute http(s), has a query or fragment,
- * or is plain http to another machine without `allowPlainHttp`.
+ * Refuse a base URL that is not absolute http(s) or has credentials, a query
+ * or a fragment.
  *
  * @param c {Client} the client
+ * @return {regex.Match} its scheme and host as groups 0 and 1
  */
 func checkUrl(c as Client) {
     def m as regex.Match init regex.find(
         '^(https?)://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?(/[^?#\s]*)?$',
         $c.baseUrl);
     if ($m.start < 0) {
+        if (strings.contains($c.baseUrl, "@")) {
+            fail("a base URL is http(s)://host[:port][/path], without credentials");
+        }
         fail("a base URL is http(s)://host[:port][/path] without query or fragment, got " +
             shown($c.baseUrl));
     }
+    return $m;
+}
+
+/**
+ * Refuse plain http to another machine without `allowPlainHttp`. Checked
+ * before every request, so `withPlainHttp` can follow `client`.
+ *
+ * @param c {Client} the client
+ */
+func checkPlain(c as Client) {
+    def m as regex.Match init checkUrl($c);
     if ($m.groups[0] == "http" and not $c.allowPlainHttp and
         not lists.contains(LOOPBACK, strings.lower($m.groups[1]))) {
         fail("plain http to " + shown($m.groups[1]) +
@@ -244,11 +264,11 @@ func checkUrl(c as Client) {
  * @example
  *   $c = fhir.withToken($c, $token.accessToken);
  */
-export func withToken(c as Client, token as string) {
+export func withToken(c as Client, token as string) as Client {
     if ($token == "" or regex.matches('[\x00-\x20\x7f]', $token)) {
         fail("a token is not empty and has no spaces or control characters");
     }
-    $c.headers["Authorization"] = "Bearer " + $token;
+    $c.headers = withField($c.headers, "Authorization", "Bearer " + $token);
     return $c;
 }
 
@@ -260,18 +280,31 @@ export func withToken(c as Client, token as string) {
  * @param value {string} its value
  * @return {Client} the client
  */
-export func withHeader(c as Client, name as string, value as string) {
+export func withHeader(c as Client, name as string, value as string) as Client {
     if (not regex.matches(TOKEN, $name) or
         regex.matches('[\x00-\x1f\x7f]', $value)) {
         fail("a header name is a token and its value has no control characters: " + shown($name));
     }
-    for (def k in maps.keys($c.headers)) {
+    $c.headers = withField($c.headers, $name, $value);
+    return $c;
+}
+
+/**
+ * Headers with one set, in place of any whose name differs only in case.
+ *
+ * @param headers {map of string to string} the headers
+ * @param name {string} the header name
+ * @param value {string} its value
+ * @return {map of string to string} the headers
+ */
+func withField(headers as map of string to string, name as string, value as string) {
+    for (def k in maps.keys($headers)) {
         if (strings.lower($k) == strings.lower($name)) {
-            $c.headers = maps.delete($c.headers, $k);
+            $headers = maps.delete($headers, $k);
         }
     }
-    $c.headers[$name] = $value;
-    return $c;
+    $headers[$name] = $value;
+    return $headers;
 }
 
 /**
@@ -281,7 +314,7 @@ export func withHeader(c as Client, name as string, value as string) {
  * @param tls {net.TLSOptions} the options (`caCert`, `skipVerify`)
  * @return {Client} the client
  */
-export func withTls(c as Client, tls as net.TLSOptions) {
+export func withTls(c as Client, tls as net.TLSOptions) as Client {
     $c.tls = $tls;
     return $c;
 }
@@ -293,7 +326,7 @@ export func withTls(c as Client, tls as net.TLSOptions) {
  * @param c {Client} the client
  * @return {Client} the client
  */
-export func withPlainHttp(c as Client) {
+export func withPlainHttp(c as Client) as Client {
     $c.allowPlainHttp = true;
     return $c;
 }
@@ -305,7 +338,7 @@ export func withPlainHttp(c as Client) {
  * @param ms {int} 1000 to 86400000 milliseconds
  * @return {Client} the client
  */
-export func withTimeout(c as Client, ms as int) {
+export func withTimeout(c as Client, ms as int) as Client {
     checkRange($ms, 1000, 86400000, "the timeout");
     $c.timeoutMs = $ms;
     return $c;
@@ -318,7 +351,7 @@ export func withTimeout(c as Client, ms as int) {
  * @param most {int} 65536 to 268435456 bytes
  * @return {Client} the client
  */
-export func withMaxBytes(c as Client, most as int) {
+export func withMaxBytes(c as Client, most as int) as Client {
     checkRange($most, 65536, 268435456, "the largest response");
     $c.maxBytes = $most;
     return $c;
@@ -331,7 +364,7 @@ export func withMaxBytes(c as Client, most as int) {
  * @param pages {int} 1 to 100000
  * @return {Client} the client
  */
-export func withMaxPages(c as Client, pages as int) {
+export func withMaxPages(c as Client, pages as int) as Client {
     checkRange($pages, 1, 100000, "the page count");
     $c.maxPages = $pages;
     return $c;
@@ -412,27 +445,27 @@ func exchange(
     extra as map of string to string,
     body as string,
     what as string) {
-    def headers as map of string to string init $c.headers;
-    $headers["Accept"] = FHIR_JSON;
+    checkPlain($c);
+    def headers as map of string to string init withField($c.headers, "Accept", FHIR_JSON);
     if ($body != "") {
-        $headers["Content-Type"] = FHIR_JSON + "; charset=utf-8";
+        $headers = withField($headers, "Content-Type", FHIR_JSON + "; charset=utf-8");
     }
     for (def k in maps.keys($extra)) {
-        $headers[$k] = $extra[$k];
+        $headers = withField($headers, $k, $extra[$k]);
     }
     def o as http.Options init http.defaultOptions();
     $o.timeoutMs = $c.timeoutMs;
     $o.maxBytes = $c.maxBytes;
     $o.tlsOptions = $c.tls;
-    def t as task of http.Response init spawn {
-        return http.send($method, $url, $headers, $body, $o);
+    def payload as bytes init encoding.encode("utf-8", $body);
+    def t as task of http.BytesResponse init spawn {
+        return http.sendBytes($method, $url, $headers, $payload, $o);
     };
     try {
-        return task.waitTimeout($t, $c.timeoutMs);
+        return textResponse(task.waitTimeout($t, $c.timeoutMs), $what);
     } catch (e) {
-        # A cancel is kind "cancelled" (jennifer after 0.25); the message
-        # match is for older interpreters and goes with the next floor raise.
-        if ($e.kind == "cancelled" or $e.message == "task cancelled") {
+        # A cancelled task is kind "cancelled": pass it on.
+        if ($e.kind == "cancelled") {
             task.cancel($t);
             task.discard($t);
             throw $e;
@@ -442,18 +475,47 @@ func exchange(
             task.discard($t);
             failTimeout(io.sprintf("%s: no answer within %d ms", $what, $c.timeoutMs));
         }
-        # A cap is kind "limit" (jennifer after 0.25: http, net); the message
-        # match is for older interpreters and goes with the next floor raise.
-        if ($e.kind == "limit" or strings.startsWith($e.message, "http: response body exceeds ")) {
+        # A reached cap of http or net is kind "limit".
+        if ($e.kind == "limit") {
             failLimit(io.sprintf("%s: the response is over %d bytes", $what, $c.maxBytes));
         }
         # the other kinds every library shares (a closed connection, a
-        # net.NetError) pass on as they are
-        if (generic($e.kind)) {
+        # net.NetError) pass on as they are, as does the deck's own
+        if (generic($e.kind) or $e.kind == "fhir") {
             throw $e;
         }
-        fail($what + ": cannot reach " + shown($url) + ": " + $e.message);
+        # search parameters can name a patient: neither the URL nor the
+        # cause is quoted with them
+        def bare as string init strings.split($url, "?")[0];
+        fail($what + ": cannot reach " + shown($bare) + ": " +
+            strings.replace($e.message, $url, $bare));
     }
+}
+
+/**
+ * A response with its body as text. The body of a refused request that is
+ * not UTF-8 (a proxy's error page) is left out: the status tells.
+ *
+ * @param r {http.BytesResponse} the response
+ * @param what {string} the request, for messages
+ * @return {http.Response} the response
+ * @throws {Error} kind "fhir" when a 2xx response is not UTF-8, as FHIR requires
+ */
+func textResponse(r as http.BytesResponse, what as string) {
+    def body as string init "";
+    try {
+        $body = encoding.decode("utf-8", $r.body);
+    } catch (e) {
+        if ($r.status >= 200 and $r.status <= 299) {
+            fail($what + ": the response is not UTF-8");
+        }
+    }
+    return http.Response{
+        status: $r.status,
+        statusText: $r.statusText,
+        headers: $r.headers,
+        body: $body
+    };
 }
 
 /**

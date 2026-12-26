@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Writing
 
 ## Create
@@ -40,6 +37,12 @@ try {
 To overwrite whatever is there, remove `meta.versionId` first
 (`json.remove($p, "/meta/versionId")`). A server that allows it creates a
 resource with the id given.
+
+An update sends every number as `json` holds it. From Jennifer 0.31.0 on that is
+the digits the server sent; before, a decimal such as `5.40` goes back as
+`5.4`, which FHIR™ reads as less precise: use `patch` there where the precision
+of values you do not change matters. To set a decimal with its digits, set
+`json.decode("5.40")` rather than the float `5.40`.
 
 ## Patch
 

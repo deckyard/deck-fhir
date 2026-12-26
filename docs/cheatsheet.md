@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # fhir cheatsheet
 
 Every export of `@deckyard/fhir`. Guides are listed in
@@ -33,7 +30,7 @@ kind `"net"`, the `net.NetError` that `http` threw; every other failure is
 
 | Function | Returns | Does |
 |---|---|---|
-| `fhir.client(baseUrl)` | `Client` | a client; plain http only to this machine |
+| `fhir.client(baseUrl)` | `Client` | a client; requests over plain http only to this machine |
 | `fhir.withToken(c, token)` | `Client` | send `Authorization: Bearer <token>` |
 | `fhir.withHeader(c, name, value)` | `Client` | send another header |
 | `fhir.withTls(c, tls)` | `Client` | certificate options (`caCert`, `skipVerify`) |

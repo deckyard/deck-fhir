@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # fhir - auth: SMART on FHIR. The server's smart-configuration, and the
 # backend services flow (client credentials with a signed JWT client
@@ -17,7 +17,7 @@ def const SMART_ALGS as list of string init ["RS384", "ES384"];
  * @return {json.Value} the configuration
  * @throws {Error} kind "fhir" when the server does not publish one or the request fails
  */
-export func smartConfiguration(c as Client) {
+export func smartConfiguration(c as Client) as json.Value {
     def v as json.Value init request(
         $c,
         "GET",
@@ -45,9 +45,14 @@ export func smartConfiguration(c as Client) {
  * @param key {bytes} the PEM private key matching the registered public key
  * @param kid {string} the key id of the registered JWK, which SMART requires in the assertion
  * @return {Client} the client sending the token
- * @throws {Error} kind "fhir" when the algorithm is not RS384 or ES384, a client id, scope or kid is empty, the server has no SMART configuration, its token endpoint is not https (plain http only to this machine), the token request fails, or the token is not a bearer token. The token request runs through the `oauth` module: its own deadline (60 s) and cap (1 MiB), and the system's certificate checks, not the client's `withTls`.
+ * @throws {Error} kind "fhir" when the algorithm is not RS384 or ES384, a client id, scope or kid
+ *   is empty, the server has no SMART configuration, its token endpoint is not https (plain http
+ *   only to this machine), the token request fails, or the token is not a bearer token. The token
+ *   request runs through the `oauth` module: its own deadline (60 s) and cap (1 MiB), and the
+ *   system's certificate checks, not the client's `withTls`.
  * @example
- *   $c = fhir.smartBackend($c, "my-service", "system/Patient.rs", "ES384", fs.readBytes("key.pem"), "key-1");
+ *   $c = fhir.smartBackend($c, "my-service", "system/Patient.rs", "ES384", fs.readBytes("key.pem"),
+ *       "key-1");
  */
 export func smartBackend(
     c as Client,
@@ -55,12 +60,13 @@ export func smartBackend(
     scope as string,
     alg as string,
     key as bytes,
-    kid as string) {
+    kid as string) as Client {
     if (not lists.contains(SMART_ALGS, $alg)) {
         fail("SMART backend services sign with RS384 or ES384, got " + shown($alg));
     }
     if ($clientId == "" or $scope == "" or $kid == "") {
-        fail("SMART backend services need a client id, a scope and the key id (kid) of the registered key");
+        fail("SMART backend services need a client id, a scope and the key id (kid) of the " +
+            "registered key");
     }
     def tokenUrl as string init json.asString(smartConfiguration($c), "/token_endpoint");
     def m as regex.Match init regex.find(
@@ -85,9 +91,8 @@ export func smartBackend(
         def assertion as string init oauth.clientAssertion($alg, $clientId, $tokenUrl, $key, $kid);
         $token = oauth.clientCredentialsJwt($config, $assertion);
     } catch (e) {
-        # A cancel is kind "cancelled" (jennifer after 0.25); the message
-        # match is for older interpreters and goes with the next floor raise.
-        if ($e.kind == "cancelled" or $e.message == "task cancelled") {
+        # A cancelled task is kind "cancelled": pass it on.
+        if ($e.kind == "cancelled") {
             throw $e;
         }
         # the kinds every library shares (a cap, a deadline, a closed

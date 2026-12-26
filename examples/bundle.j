@@ -1,7 +1,7 @@
 #!/usr/bin/env -S jennifer run
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * bundle example: resources without a server. It builds a Patient and an
@@ -19,7 +19,8 @@ import "../src/fhir.j" as fhir;
 
 def patientUrl as string init "urn:uuid:9b1f0a54-62c7-4e7c-9d41-6cf0d4f0a001";
 
-def patient as json.Value init json.decode('{"resourceType":"Patient","name":[{"family":"Doe","given":["Jane"]}],"birthDate":"1980-02-14"}');
+def patient as json.Value init json.decode('{"resourceType":"Patient","name":[{"family":"Doe",' +
+    '"given":["Jane"]}],"birthDate":"1980-02-14"}');
 $patient = json.set(
     $patient,
     "/identifier",
@@ -31,7 +32,8 @@ $obs = json.set($obs, "/subject", json.map({"reference": $patientUrl}));
 $obs = json.set(
     $obs,
     "/valueQuantity",
-    json.decode('{"value":5.4,"unit":"mmol/L","system":"http://unitsofmeasure.org","code":"mmol/L"}'));
+    json.decode('{"value":5.4,"unit":"mmol/L","system":"http://unitsofmeasure.org",' +
+        '"code":"mmol/L"}'));
 
 def b as json.Value init fhir.bundle("transaction");
 $b = fhir.entry($b, "POST", "Patient", $patient, $patientUrl);
