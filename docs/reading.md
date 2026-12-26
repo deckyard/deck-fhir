@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Reading and searching
 
 ```jennifer
@@ -40,9 +37,7 @@ It stops with an error of kind `"limit"` after `maxPages` pages (100;
 `withMaxPages`), or when all pages together hold more than `maxBytes` bytes
 (8 MiB; `withMaxBytes`), rather than reading an unbounded result. Decoded JSON takes
 roughly twenty times its size in memory, so the default keeps a search
-under about 170 MB. To read more, page yourself with `searchBundle` and
-`nextBundle`, which also give the included resources (`_include`) and the
-total: narrow the search, or page yourself with
+under about 170 MB. To read more, narrow the search, or page yourself with
 `searchBundle` and `nextBundle`, which also give the included resources
 (`_include`) and the total:
 
